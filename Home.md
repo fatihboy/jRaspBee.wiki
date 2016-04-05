@@ -43,10 +43,10 @@ Additionally, an IllegalArgumentException may be thrown if you don't meet API re
 
 Clone the repository and add the project to your Eclipse workspace. Add it to your project's Java buildpath using the project properties.
 
-It all begins with connecting to your bridge. Construct a new [`RaspBeeBridge`](https://github.com/fatihboy/jRaspBee/blob/master/src/com/enterprisecoding/jraspbee/RaspBeeBridge) object with the IP address of your bridge.
+It all begins with connecting to your bridge. Construct a new [`RaspBeeBridge`](https://github.com/fatihboy/jRaspBee/blob/master/src/com/enterprisecoding/jraspbee/RaspBeeBridge) object with the IP address and the Port number of your bridge.
 
 ```java
-RaspBeeBridge bridge = new RaspBeeBridge("192.168.1.101");
+RaspBeeBridge bridge = new RaspBeeBridge("192.168.1.101", "8080");
 ```
 
 We haven't specified a username yet, so no interaction with the bridge is possible yet. You can call <a href="https://github.com/fatihboy/jRaspBee/blob/master/src/com/enterprisecoding/jraspbee/RaspBeeBridge.html#link(java.lang.String)">`link`</a> to register a new user. It will throw an exception unless the link button on the bridge has been pressed within the last 30 seconds.
@@ -59,12 +59,12 @@ System.out.println("You can now connect as " + newUser + "!");
 After you've registered an account, you can either add it to the constructor or call <a href="https://github.com/fatihboy/jRaspBee/blob/master/src/com/enterprisecoding/jraspbee/RaspBeeBridge.html#authenticate(java.lang.String)">`authenticate`</a> on the existing bridge object.
 
 ```java
-RaspBeeBridge bridge = new RaspBeeBridge("192.168.1.101");
+RaspBeeBridge bridge = new RaspBeeBridge("192.168.1.101", "8080");
 bridge.authenticate("aValidUser");
 
 // or
 
-RaspBeeBridge bridge = new RaspBeeBridge("192.168.1.101", "aValidUser");
+RaspBeeBridge bridge = new RaspBeeBridge("192.168.1.101", "8080", aValidUser");
 ```
 
 If the username you specified is correct, the program should exit successfully, otherwise an [`UnauthorizedException`](https://github.com/fatihboy/jRaspBee/blob/master/src/com/enterprisecoding/jraspbee/exceptions/UnauthorizedException) will be thrown. Now that we've got access to the bridge, we can start doing things.
@@ -146,7 +146,7 @@ The bridge allows you to schedule actions that change things on the bridge at a 
 For a change, let's just look at some code first.
 
 ```java
-RaspBeeBridge bridge = new RaspBeeBridge("192.168.1.101", "aValidUser");
+RaspBeeBridge bridge = new RaspBeeBridge("192.168.1.101", "8080", "aValidUser");
 
 // Get the config to retrieve the current bridge time
 AuthenticatedConfig cfg = (AuthenticatedConfig) bridge.getConfig();
@@ -158,18 +158,18 @@ cal.add(Calendar.SECOND, 5);
 
 // Schedule turning off all lights at that time
 bridge.createSchedule(cal.getTime(), new ScheduleCallback() {
-	@Override
-	public void onScheduleCommand(RaspBeeBridge bridge) throws IOException, ApiException {
+    @Override
+    public void onScheduleCommand(RaspBeeBridge bridge) throws IOException, ApiException {
                 // Will throw an exception in this callback, because it's not actually executed right now
                 // and cannot return a response. Getters like getAllGroup() will still work normally, however!
-		bridge.setGroupState(bridge.getAllGroup(), new StateUpdate().turnOff());
-	}
+        bridge.setGroupState(bridge.getAllGroup(), new StateUpdate().turnOff());
+    }
 });
 ```
 
 There are a couple of new things here. We've used the <a href="https://github.com/fatihboy/jRaspBee/blob/master/src/com/enterprisecoding/jraspbee/RaspBeeBridge.html#getConfig()">`getConfig`</a> function again, but this time we cast the result to an [`AuthenticatedConfig`](https://github.com/fatihboy/jRaspBee/blob/master/src/com/enterprisecoding/jraspbee/AuthenticatedConfig). If you look at the documentation for this function, you will see that it returns more extensive information if you're whitelisted on the bridge. To access this extra information, a cast is required.
 
-Using Java's date and time functions, we add 5 seconds to the local time of the bridge and then create a scheduled action. Jue chooses to make things as simple as possible by allowing you to schedule any of the regular functions by simply calling them in a special callback.
+Using Java's date and time functions, we add 5 seconds to the local time of the bridge and then create a scheduled action. jRaspBee chooses to make things as simple as possible by allowing you to schedule any of the regular functions by simply calling them in a special callback.
 
 This looks simple to understand, but what is actually happening here? The `createSchedule` function runs the callback to see which command should be scheduled and then puts this into a schedule creation API request. It does this by temporarily changing the bridge class internals to not send requests, but simply save them. After the callback finishes, it puts the saved request into the schedule creation request and sends it off to be scheduled.
 
@@ -179,18 +179,19 @@ Right after running a command that changes something on the bridge in the schedu
 
 ### Finding bridges on the local network
 
-In all of the previous examples, we've assumed that the IP address of the bridge is known in advance. Jue offers two methods of finding bridges if you don't know the IP address in advance.
+In all of the previous examples, we've assumed that the IP address and the port of the bridge is known in advance. jRaspBee offers two methods of finding bridges if you don't know the IP address and the port number in advance.
 
 The most reliable method is [UPnP](http://en.wikipedia.org/wiki/Universal_Plug_and_Play), which broadcasts a request to the local network asking devices to identify themselves. Using it is simple:
 
 ```java
 try {
-	BridgeDiscovery.searchUPnP(10000, new BridgeDiscoveryCallback() {
-		@Override
-		public void onBridgeDiscovered(RaspBeeBridge bridge) {
-			System.out.println(bridge.getIPAddress());
-		}
-	});
+    BridgeDiscovery.searchUPnP(10000, new BridgeDiscoveryCallback() {
+        @Override
+        public void onBridgeDiscovered(RaspBeeBridge bridge) {
+            System.out.println("Ip : " + bridge.getIPAddress());
+            System.out.println("Port : " + bridge.getPort());
+        }
+    });
 } catch (IOException e) {
     e.printStackTrace();
 }
@@ -203,9 +204,16 @@ The API also offers a way of discovering bridges much faster, but may not always
 ```java
 try {
     List<RaspBeeBridge> bridges = BridgeDiscovery.searchPortal();
+
+    for (RaspBeeBridge bridge : bridges) {
+        System.out.println("==================");
+        System.out.println("Ip : " + bridge.getIPAddress());
+        System.out.println("Port : " + bridge.getPort());
+    }
 } catch (IOException e) {
     e.printStackTrace();
 }
+        
 ```
 
 It's a regular web request, so it is much more convenient to use. See [API documentation](https://github.com/dresden-elektronik/deconz-rest-plugin) for more information.
